@@ -1,4 +1,4 @@
-name: ctx-reduce
-version: 1.0.0
-description: "Tag-and-drop context reduction for Hermes Agent. Tags every text part with a stable §N§ prefix on the outgoing request only; ctx_reduce queues drops (including whole tool arcs), ctx_expand and ctx_search recover originals; compaction delegates to the stock compressor."
+name: better-context
+version: 1.1.0
+description: "Tag-and-drop context reduction for Hermes Agent. Tags every text part with a stable §N§ prefix on the outgoing request only; better_context_reduce queues drops (including whole tool arcs), better_context_expand and better_context_search recover originals; compaction delegates to the stock compressor."
 author: "Andrew Downey"

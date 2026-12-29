@@ -1,4 +1,4 @@
-"""ctx-reduce: tag-and-drop context engine (spike phase).
+"""better-context: tag-and-drop context engine (spike phase).
 
 Spike scope: `select_context()` tags every text part with a stable
 ``§N§`` prefix on the outgoing request only. Compaction delegates to
@@ -22,7 +22,7 @@ from .tagger import tag_messages
 logger = logging.getLogger(__name__)
 
 
-class CtxReduceEngine(ContextEngine):
+class BetterContextEngine(ContextEngine):
     def __init__(self, db_path=None, hermes_home: str | None = None):
         import os as _os
 
@@ -32,9 +32,9 @@ class CtxReduceEngine(ContextEngine):
             except ValueError:
                 return default
 
-        self.protected_budget_tokens = _env_int("CTX_REDUCE_PROTECTED_TOKENS", None) if _os.environ.get("CTX_REDUCE_PROTECTED_TOKENS") else None
-        self.skeleton_window = _env_int("CTX_REDUCE_SKELETON_WINDOW", 20)
-        self.skeleton_max_input_bytes = _env_int("CTX_REDUCE_SKELETON_MAX_INPUT_BYTES", 1024)
+        self.protected_budget_tokens = _env_int("BETTER_CONTEXT_PROTECTED_TOKENS", None) if _os.environ.get("BETTER_CONTEXT_PROTECTED_TOKENS") else None
+        self.skeleton_window = _env_int("BETTER_CONTEXT_SKELETON_WINDOW", 20)
+        self.skeleton_max_input_bytes = _env_int("BETTER_CONTEXT_SKELETON_MAX_INPUT_BYTES", 1024)
         self._db_path = db_path
         self._hermes_home = hermes_home
         self._store: Store | None = None
@@ -53,7 +53,7 @@ class CtxReduceEngine(ContextEngine):
 
     @property
     def name(self) -> str:
-        return "ctx-reduce"
+        return "better-context"
 
     # --- lifecycle -----------------------------------------------------
     def bind_host(self, host) -> None:
@@ -67,10 +67,10 @@ class CtxReduceEngine(ContextEngine):
         self._ensure_store()
 
     def _load_profile_config(self) -> None:
-        """Read ``context.ctx_reduce:`` ints from the profile's config.yaml.
+        """Read ``context.better_context_reduce:`` ints from the profile's config.yaml.
 
         Flat ``key: int`` lines only, nested under ``context:`` then
-        ``ctx_reduce:`` (2-space indent each). ``.env`` is loaded after and
+        ``better_context_reduce:`` (2-space indent each). ``.env`` is loaded after and
         still wins, preserving existing deployments.
         """
         if not self._hermes_home:
@@ -89,7 +89,7 @@ class CtxReduceEngine(ContextEngine):
                 in_context = stripped == "context:"
                 in_ctx = False
             elif in_context and indent == 2:
-                in_ctx = stripped == "ctx_reduce:"
+                in_ctx = stripped == "better_context_reduce:"
             elif in_ctx and indent == 4 and ":" in stripped:
                 key, _, val = stripped.partition(":")
                 val = val.strip().strip('"').strip("'")
@@ -105,7 +105,7 @@ class CtxReduceEngine(ContextEngine):
                     self.skeleton_max_input_bytes = n
 
     def _load_profile_env(self) -> None:
-        """Read CTX_REDUCE_* from the profile's own .env (the multiplexed
+        """Read BETTER_CONTEXT_* from the profile's own .env (the multiplexed
         gateway process does not inherit profile .env files)."""
         if not self._hermes_home:
             return
@@ -122,13 +122,13 @@ class CtxReduceEngine(ContextEngine):
                     return line.split("=", 1)[1].strip().strip('"').strip("'")
             return None
 
-        if _get("CTX_REDUCE_PROTECTED_TOKENS"):
+        if _get("BETTER_CONTEXT_PROTECTED_TOKENS"):
             try:
-                self.protected_budget_tokens = int(_get("CTX_REDUCE_PROTECTED_TOKENS"))
+                self.protected_budget_tokens = int(_get("BETTER_CONTEXT_PROTECTED_TOKENS"))
             except ValueError:
                 pass
-        for attr, key in (("skeleton_window", "CTX_REDUCE_SKELETON_WINDOW"),
-                          ("skeleton_max_input_bytes", "CTX_REDUCE_SKELETON_MAX_INPUT_BYTES")):
+        for attr, key in (("skeleton_window", "BETTER_CONTEXT_SKELETON_WINDOW"),
+                          ("skeleton_max_input_bytes", "BETTER_CONTEXT_SKELETON_MAX_INPUT_BYTES")):
             if _get(key):
                 try:
                     setattr(self, attr, int(_get(key)))
@@ -157,7 +157,7 @@ class CtxReduceEngine(ContextEngine):
     def _stock_compressor(self):
         if self._stock is None:
             if self._host is None:
-                raise RuntimeError("ctx-reduce: no host bound")
+                raise RuntimeError("better-context: no host bound")
             self._stock = self._host.stock_compressor()
         return self._stock
 
@@ -190,13 +190,13 @@ class CtxReduceEngine(ContextEngine):
         budget_tokens: int = 0,
     ) -> list[dict[str, Any]] | None:
         if not self._session_id:
-            logger.debug("ctx-reduce: no session id yet, passing through")
+            logger.debug("better-context: no session id yet, passing through")
             return None
         try:
             store = self._ensure_store()
             tagged = tag_messages(request_messages, self._session_id, store)
             logger.debug(
-                "ctx-reduce select: session=%s budget=%s ctx_len=%s pending=%s msgs=%d",
+                "better-context select: session=%s budget=%s better_context_len=%s pending=%s msgs=%d",
                 self._session_id, self.protected_budget_tokens, self.context_length,
                 store.pending_drops(self._session_id), len(tagged),
             )
@@ -207,7 +207,7 @@ class CtxReduceEngine(ContextEngine):
                 protected_budget_tokens=self.protected_budget_tokens,
             )
         except Exception:
-            logger.exception("ctx-reduce: tagging/apply failed, passing request through")
+            logger.exception("better-context: tagging/apply failed, passing request through")
             return None
 
     # --- agent tools ---------------------------------------------------
@@ -217,12 +217,12 @@ class CtxReduceEngine(ContextEngine):
     def get_tool_schemas(self) -> list[dict[str, Any]]:
         return [
             {
-                "name": "ctx_reduce",
+                "name": "better_context_reduce",
                 "description": (
                     "Stamp tagged items (§N§) as no longer needed. Queue-only: "
                     "items stay readable until the next request rebuild, then "
                     "become '[dropped §N§]' placeholders or are removed. "
-                    "Use ctx_expand(tag=N) to recover. Recent items are "
+                    "Use better_context_expand(tag=N) to recover. Recent items are "
                     "protected and will be held."
                 ),
                 "parameters": {
@@ -237,7 +237,7 @@ class CtxReduceEngine(ContextEngine):
                 },
             },
             {
-                "name": "ctx_expand",
+                "name": "better_context_expand",
                 "description": "Recover the original content of a dropped or tagged item by tag number.",
                 "parameters": {
                     "type": "object",
@@ -246,10 +246,10 @@ class CtxReduceEngine(ContextEngine):
                 },
             },
             {
-                "name": "ctx_search",
+                "name": "better_context_search",
                 "description": (
                     "Search this session's tagged history (including dropped items) "
-                    "by substring. Returns snippets only; use ctx_expand(tag=N) "
+                    "by substring. Returns snippets only; use better_context_expand(tag=N) "
                     "for the full text."
                 ),
                 "parameters": {
@@ -262,8 +262,8 @@ class CtxReduceEngine(ContextEngine):
                 },
             },
             {
-                "name": "ctx_status",
-                "description": "Report ctx-reduce state: pending drops, dropped count, context usage.",
+                "name": "better_context_status",
+                "description": "Report better-context state: pending drops, dropped count, context usage.",
                 "parameters": {"type": "object", "properties": {}},
             },
         ]
@@ -275,11 +275,11 @@ class CtxReduceEngine(ContextEngine):
             return _json.dumps({"error": "no active session"})
         store = self._ensure_store()
         try:
-            if name == "ctx_reduce":
-                return _json.dumps(self._ctx_reduce(store, (args or {}).get("drop", "")))
-            if name == "ctx_expand":
-                return _json.dumps(self._ctx_expand(store, (args or {}).get("tag")))
-            if name == "ctx_search":
+            if name == "better_context_reduce":
+                return _json.dumps(self._reduce(store, (args or {}).get("drop", "")))
+            if name == "better_context_expand":
+                return _json.dumps(self._better_context_expand(store, (args or {}).get("tag")))
+            if name == "better_context_search":
                 try:
                     limit = int((args or {}).get("limit", 10))
                 except (TypeError, ValueError):
@@ -287,7 +287,7 @@ class CtxReduceEngine(ContextEngine):
                 return _json.dumps({"query": (args or {}).get("query", ""),
                                     "results": store.search(self._session_id,
                                                             (args or {}).get("query", ""), limit)})
-            if name == "ctx_status":
+            if name == "better_context_status":
                 return _json.dumps({
                     "pending_drops": store.pending_drops(self._session_id),
                     "last_prompt_tokens": self.last_prompt_tokens,
@@ -296,10 +296,10 @@ class CtxReduceEngine(ContextEngine):
                 })
             return _json.dumps({"error": f"Unknown context engine tool: {name}"})
         except Exception as exc:  # never crash the agent from a tool
-            logger.exception("ctx-reduce tool %s failed", name)
+            logger.exception("better-context tool %s failed", name)
             return _json.dumps({"error": str(exc)})
 
-    def _ctx_reduce(self, store: Store, drop: str) -> dict[str, Any]:
+    def _reduce(self, store: Store, drop: str) -> dict[str, Any]:
         # Tokens: plain tag numbers/ranges, or `arc:N` — drop every tool
         # result issued by the arc containing tag N (force-full removal).
         arc_seeds: list[int] = []
@@ -352,7 +352,7 @@ class CtxReduceEngine(ContextEngine):
                                   for seed in arc_seeds},
                 "already_dropped_or_queued": [n for n in unique if n not in queued]}
 
-    def _ctx_expand(self, store: Store, tag: Any) -> dict[str, Any]:
+    def _better_context_expand(self, store: Store, tag: Any) -> dict[str, Any]:
         try:
             n = int(tag)
         except (TypeError, ValueError):
@@ -365,4 +365,4 @@ class CtxReduceEngine(ContextEngine):
 
     def clone_for_agent(self):
         # Fresh instance sharing the durable backend file; no open handles.
-        return CtxReduceEngine(db_path=self._db_path, hermes_home=self._hermes_home)
+        return BetterContextEngine(db_path=self._db_path, hermes_home=self._hermes_home)

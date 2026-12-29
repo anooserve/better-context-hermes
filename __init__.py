@@ -1,9 +1,9 @@
-"""ctx-reduce context engine plugin (spike).
+"""better-context context engine plugin (spike).
 
-Exports a ContextEngine subclass (CtxReduceEngine) for discovery via
-``context.engine: ctx-reduce``.
+Exports a ContextEngine subclass (BetterContextEngine) for discovery via
+``context.engine: better-context``.
 """
 
-from .engine import CtxReduceEngine
+from .engine import BetterContextEngine
 
-__all__ = ["CtxReduceEngine"]
+__all__ = ["BetterContextEngine"]

@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ctx_reduce_pkg.store import Store
-from ctx_reduce_pkg.tagger import tag_messages
+from better_context_reduce_pkg.store import Store
+from better_context_reduce_pkg.tagger import tag_messages
 
 MSGS = [
     {"role": "system", "content": "You are helpful."},
@@ -26,7 +26,7 @@ MSGS = [
 class TaggerTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.store = Store(Path(self._tmp.name) / "ctx-reduce.db")
+        self.store = Store(Path(self._tmp.name) / "better-context.db")
 
     def tearDown(self):
         self._tmp.cleanup()

@@ -3,10 +3,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ctx_reduce_pkg.apply import apply_drops, placeholder
-from ctx_reduce_pkg.ranges import parse_range_string
-from ctx_reduce_pkg.store import Store
-from ctx_reduce_pkg.tagger import tag_messages
+from better_context_reduce_pkg.apply import apply_drops, placeholder
+from better_context_reduce_pkg.ranges import parse_range_string
+from better_context_reduce_pkg.store import Store
+from better_context_reduce_pkg.tagger import tag_messages
 
 
 def _conv():
@@ -136,8 +136,8 @@ class ApplyTests(unittest.TestCase):
 class EngineToolTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        from ctx_reduce_pkg.engine import CtxReduceEngine
-        self.engine = CtxReduceEngine(db_path=Path(self._tmp.name) / "db.sqlite")
+        from better_context_reduce_pkg.engine import BetterContextEngine
+        self.engine = BetterContextEngine(db_path=Path(self._tmp.name) / "db.sqlite")
         self.engine.on_session_start("s1")
         self.engine.context_length = 200_000
         self.engine.select_context(_conv())
@@ -145,40 +145,40 @@ class EngineToolTests(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def test_ctx_reduce_queues_only(self):
-        resp = json.loads(self.engine.handle_tool_call("ctx_reduce", {"drop": "1,3"}))
+    def test_better_context_reduce_queues_only(self):
+        resp = json.loads(self.engine.handle_tool_call("better_context_reduce", {"drop": "1,3"}))
         self.assertEqual(resp["queued"], [1, 3])
         # Queue-only: next select_context applies, tool result untouched until then.
         self.assertEqual(self.engine._store.pending_drops("s1"), [1, 3])
 
-    def test_ctx_search_finds_and_snippets(self):
-        resp = json.loads(self.engine.handle_tool_call("ctx_search", {"query": "OLD QUESTION"}))
+    def test_better_context_search_finds_and_snippets(self):
+        resp = json.loads(self.engine.handle_tool_call("better_context_search", {"query": "OLD QUESTION"}))
         self.assertEqual(len(resp["results"]), 1)
         self.assertEqual(resp["results"][0]["tag"], 1)
         self.assertIn("old question", resp["results"][0]["snippet"])
         # LIKE wildcards in the query are literal, not patterns.
         self.assertEqual(json.loads(self.engine.handle_tool_call(
-            "ctx_search", {"query": "old_questio%"}))["results"], [])
+            "better_context_search", {"query": "old_questio%"}))["results"], [])
         self.assertEqual(json.loads(self.engine.handle_tool_call(
-            "ctx_search", {"query": "  "}))["results"], [])
+            "better_context_search", {"query": "  "}))["results"], [])
 
     def test_profile_config_yaml_settings(self):
-        from ctx_reduce_pkg.engine import CtxReduceEngine
+        from better_context_reduce_pkg.engine import BetterContextEngine
         home = Path(self._tmp.name) / "home"
         home.mkdir()
         (home / "config.yaml").write_text(
-            "context:\n  engine: ctx-reduce\n  ctx_reduce:\n"
+            "context:\n  engine: better-context\n  better_context_reduce:\n"
             "    protected_tokens: 42\n    skeleton_window: 3\n"
             "    skeleton_max_input_bytes: 64\nmodel: {}\n")
-        eng = CtxReduceEngine(db_path=Path(self._tmp.name) / "c.sqlite",
+        eng = BetterContextEngine(db_path=Path(self._tmp.name) / "c.sqlite",
                               hermes_home=str(home))
         eng.on_session_start("cfg1")
         self.assertEqual(eng.protected_budget_tokens, 42)
         self.assertEqual(eng.skeleton_window, 3)
         self.assertEqual(eng.skeleton_max_input_bytes, 64)
         # .env still wins over config.yaml.
-        (home / ".env").write_text("CTX_REDUCE_PROTECTED_TOKENS=7\n")
-        eng2 = CtxReduceEngine(db_path=Path(self._tmp.name) / "c2.sqlite",
+        (home / ".env").write_text("BETTER_CONTEXT_PROTECTED_TOKENS=7\n")
+        eng2 = BetterContextEngine(db_path=Path(self._tmp.name) / "c2.sqlite",
                                hermes_home=str(home))
         eng2.on_session_start("cfg2")
         self.assertEqual(eng2.protected_budget_tokens, 7)
@@ -192,7 +192,7 @@ class EngineToolTests(unittest.TestCase):
         # Parent's numbering and pending state are untouched by the child.
         self.assertEqual(self.engine._store.pending_drops("s1"), [])
         self.assertEqual(child._store.pending_drops("child-1"), [])
-        self.engine.handle_tool_call("ctx_reduce", {"drop": "1"})
+        self.engine.handle_tool_call("better_context_reduce", {"drop": "1"})
         self.assertEqual(self.engine._store.pending_drops("s1"), [1])
         self.assertEqual(child._store.pending_drops("child-1"), [])
 
@@ -214,7 +214,7 @@ class EngineToolTests(unittest.TestCase):
         self.engine.select_context(conv)
         store = self.engine._store
         tool_tags = [store.get_tag("s1", o, 0)["tag_number"] for o in (3, 4)]
-        resp = json.loads(self.engine.handle_tool_call("ctx_reduce", {"drop": f"arc:{tool_tags[0]}"}))
+        resp = json.loads(self.engine.handle_tool_call("better_context_reduce", {"drop": f"arc:{tool_tags[0]}"}))
         self.assertEqual(resp["queued"], tool_tags)
         self.assertEqual(resp["arcs_expanded"], {str(tool_tags[0]): tool_tags})
         self.assertEqual(store.pending_force_full("s1"), set(tool_tags))
@@ -232,26 +232,26 @@ class EngineToolTests(unittest.TestCase):
 
     def test_arc_unknown_and_non_arc_seed(self):
         self.assertIn("Unknown arc seed", self.engine.handle_tool_call(
-            "ctx_reduce", {"drop": "arc:99"}))
+            "better_context_reduce", {"drop": "arc:99"}))
         # Tag 1 is the opening user message: no tool arc.
         self.assertIn("no tool arc", self.engine.handle_tool_call(
-            "ctx_reduce", {"drop": "arc:1"}))
+            "better_context_reduce", {"drop": "arc:1"}))
 
-    def test_ctx_reduce_unknown_and_duplicate(self):
-        self.assertIn("Unknown", self.engine.handle_tool_call("ctx_reduce", {"drop": "99"}))
-        self.engine.handle_tool_call("ctx_reduce", {"drop": "1"})
-        resp = json.loads(self.engine.handle_tool_call("ctx_reduce", {"drop": "1"}))
+    def test_better_context_reduce_unknown_and_duplicate(self):
+        self.assertIn("Unknown", self.engine.handle_tool_call("better_context_reduce", {"drop": "99"}))
+        self.engine.handle_tool_call("better_context_reduce", {"drop": "1"})
+        resp = json.loads(self.engine.handle_tool_call("better_context_reduce", {"drop": "1"}))
         self.assertEqual(resp["queued"], [])
         self.assertEqual(resp["already_dropped_or_queued"], [1])
 
-    def test_ctx_expand_roundtrip(self):
-        resp = json.loads(self.engine.handle_tool_call("ctx_expand", {"tag": 1}))
+    def test_better_context_expand_roundtrip(self):
+        resp = json.loads(self.engine.handle_tool_call("better_context_expand", {"tag": 1}))
         self.assertTrue(resp["content"].startswith("old question"))
         self.assertEqual(resp["status"], "active")
 
     def test_schemas_cover_tools(self):
         names = {s["name"] for s in self.engine.get_tool_schemas()}
-        self.assertEqual(names, {"ctx_reduce", "ctx_expand", "ctx_search", "ctx_status"})
+        self.assertEqual(names, {"better_context_reduce", "better_context_expand", "better_context_search", "better_context_status"})
 
 
 if __name__ == "__main__":

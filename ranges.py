@@ -1,4 +1,4 @@
-"""Range parsing for ctx_reduce: "3-5,8,12-15" -> [3,4,5,8,12,13,14,15]."""
+"""Range parsing for better_context_reduce: "3-5,8,12-15" -> [3,4,5,8,12,13,14,15]."""
 
 
 def parse_range_string(spec: str) -> list[int]:

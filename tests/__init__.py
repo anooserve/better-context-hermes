@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import importlib.util  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-_NAME = "ctx_reduce_pkg"
+_NAME = "better_context_reduce_pkg"
 if _NAME not in sys.modules:
     spec = importlib.util.spec_from_file_location(
         _NAME, ROOT / "__init__.py", submodule_search_locations=[str(ROOT)]

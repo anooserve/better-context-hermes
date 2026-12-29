@@ -1,4 +1,4 @@
-# hermes-ctx-reduce — design
+# better-context — design
 
 Tag-and-drop context reduction for Hermes Agent, modelled on CortexKit's
 Magic Context (`ctx_reduce` / `ctx_expand`), implemented as a Hermes

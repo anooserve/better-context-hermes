@@ -1,4 +1,4 @@
-"""SQLite store for ctx-reduce: tag assignments + pending drop queue.
+"""SQLite store for better-context: tag assignments + pending drop queue.
 
 Mirrors the concepts (not the code) of CortexKit Magic Context's
 ``tags`` / ``pending_ops`` tables. Connections are opened per operation
@@ -58,7 +58,7 @@ class Store:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._db() as conn:
             conn.executescript(SCHEMA)
-            # Migration: original content (for ctx_expand), added after spike.
+            # Migration: original content (for better_context_expand), added after spike.
             cols = {r[1] for r in conn.execute("PRAGMA table_info(tags)").fetchall()}
             if "original" not in cols:
                 conn.execute("ALTER TABLE tags ADD COLUMN original TEXT")
@@ -192,7 +192,7 @@ class Store:
         """Case-insensitive substring search over stored originals.
 
         Returns snippets only (window around the first match) — the agent
-        calls ctx_expand(tag) for the full text.
+        calls better_context_expand(tag) for the full text.
         """
         if not query.strip():
             return []
@@ -252,4 +252,4 @@ def default_db_path(hermes_home: str | None = None) -> Path:
     base = Path(hermes_home) if hermes_home else Path(
         os.environ.get("HERMES_HOME", Path.home() / ".hermes")
     )
-    return base / "ctx-reduce.db"
+    return base / "better-context.db"
